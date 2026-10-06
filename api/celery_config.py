@@ -37,36 +37,28 @@ beat_schedule = {
         "task": "api.tasks.generate_embeddings_task",
         "schedule": crontab(hour=4, minute=0),
     },
-    # --- Plano de Gestão (D5): rollup horário de consumo ---
-    # A cada 10 minutos, cobre a última hora completa de usage_logs
-    # (idempotente por upsert; janela 2h para tolerância a atrasos).
-    "rollup-consumption-hourly": {
-        "task": "api.tasks.rollup_consumption_hourly",
-        "schedule": crontab(minute="*/10"),
-    },
-    # --- Lifecycle: expiração de assinaturas (SR-GW-8) ---
-    # De hora em hora, marca assinaturas vencidas como 'expired' e registra
-    # auditoria/eventos. Idempotente.
-    "expire-stale-subscriptions": {
-        "task": "api.tasks.expire_stale_subscriptions",
-        "schedule": crontab(minute=5),
-    },
-    # --- Funil CRM: reconciliação lead -> cliente convertido ---
-    # A cada 10 minutos, marca o lead como 'converted' quando existe cliente
-    # com o mesmo e-mail e assinatura ativa. Idempotente; alimenta o KPI de
-    # conversão do funil (Funnel Metrics / dashboard).
-    "sync-lead-conversions": {
-        "task": "api.tasks.sync_lead_conversions",
-        "schedule": crontab(minute="*/10"),
-    },
-    # --- Mercado Pago: espelho + materialização do que o webhook perdeu ---
-    # A cada 15 minutos. Janela de 30 dias: cobre a recorrência (o ciclo mais
-    # curto é semanal) e mantém o custo da API previsível. Idempotente e sem
-    # escrita no MP. NUNCA reverte assinatura com `manual_override`.
-    "sync-mp-resources": {
-        "task": "api.tasks.sync_mp_resources",
-        "schedule": crontab(minute="*/15"),
-    },
+    # ──────────────────────────────────────────────────────────────────────────
+    # OS 4 JOBS DE PLATAFORMA FORAM REMOVIDOS DESTA LISTA em 06/10/2026.
+    #
+    # Migraram com o backend da plataforma para
+    # `repos/saas-gateway/api/celery_config.py` — Opção A, fase 3. São eles:
+    #   rollup-consumption-hourly · expire-stale-subscriptions
+    #   sync-lead-conversions      · sync-mp-resources
+    #
+    # NÃO É UMA DECISÃO DE ORGANIZAÇÃO. Se esta lista e a do gateway tivessem os
+    # mesmos jobs, os dois workers rodariam a MESMA tarefa: o rollup somaria
+    # consumo em duplicado em `saas.consumption_hourly`, o reconciliador do MP
+    # chamaria a API do Mercado Pago duas vezes por ciclo, e a auditoria
+    # ganharia eventos repetidos — que é justamente o sinal que o painel usa
+    # para pedir intervenção humana. Idempotência reduz o dano; não o elimina.
+    #
+    # A ordem correta foi: desligar AQUI primeiro, conferir que o worker do
+    # produto parou de disparar, e só então subir o do gateway.
+    #
+    # As funções continuam em `api/tasks.py` por enquanto e serão removidas
+    # junto com os módulos movidos — removê-las antes deixaria o beat apontando
+    # para tarefa inexistente e o worker não subiria.
+    # ──────────────────────────────────────────────────────────────────────────
 }
 
 # --- Limites de Concorrência e Sobrecarga ---
