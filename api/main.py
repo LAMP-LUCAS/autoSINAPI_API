@@ -45,18 +45,16 @@ from .validation import EntradaInvalida, NaoResolvido, BR_UFS
 from .database import get_db
 from .tasks import populate_sinapi_task
 from .cache_utils import redis_client as cache_redis
-from .portal import router as portal_router
-from .legal_service import get_legal_document
-# ── Painel CMS/CRM (SPEC-006) — rotas admin protegidas por Bearer ──────────
-# Registro explícito: sem estes includes todas as rotas /api/v1/admin/*
-# respondem 404 e o login do SPA /admin falha (regressão 2026-09-23).
-from .admin_crm import router as admin_crm_router
-from .admin_mp import router as admin_mp_router
-from .crm_conteudo import router as crm_conteudo_router
-from .kb_admin import router as kb_admin_router
-from .public_leads import router as public_leads_router
-from .admin_messages import router as admin_messages_router
-from .admin_portal import router as admin_portal_router
+# ── Painel CMS/CRM (SPEC-006) — removido em 06/10/2026 ──────────────────────
+# Os 8 imports de router de plataforma saíram daqui junto com os `include_router`
+# correspondentes (ver o bloco que substituiu `app.include_router(portal_router)`).
+#
+# Registro explícito continuava sendo necessário aqui — sem estes includes todas
+# as rotas `/api/v1/admin/*` respondem 404 e o login do SPA `/admin` falha
+# (regressão 2026-09-23). A condição não mudou; mudou para qual arquivo ela se
+# aplica: agora o painel é servido por `saas-gateway`, e quem tem que fazer esse
+# registro é o `main.py` DE LÁ. Um dia remover um include daqui sem o equivalente
+# lá devolve o mesmo 404, agora com a desculpa de que "já migrou".
 import threading
 
 # Carrega as configurações uma vez
@@ -246,24 +244,37 @@ _data_dir = os.path.join(os.path.dirname(__file__), "..", "demo", "data")
 if os.path.isdir(_data_dir):
     app.mount("/api/v1/public/data/geo", StaticFiles(directory=_data_dir), name="data")
 
-app.include_router(portal_router)
-
-# ── Porta de entrada do funil: captura de lead do portal ──────────────────────
-# Sem autenticação por desenho: quem preenche o formulário anônimo do site
-# não tem chave. A proteção é o conjunto anti-abuso do router (rate limit +
-# orçamento de e-mail por IP) e a validação de servidor.
-app.include_router(public_leads_router)
-
-# ── Painel CMS/CRM (SPEC-006): CRM, mensagens (MD) e portal/assinaturas ────
-app.include_router(admin_crm_router)
-app.include_router(admin_mp_router)
-
-# Ponte do calendário: o n8n pergunta nos dias de slot, a API decide.
-# Toda a política (cadência, teto, corte de novidade) fica aqui, testável.
-app.include_router(crm_conteudo_router)
-app.include_router(kb_admin_router)
-app.include_router(admin_messages_router)
-app.include_router(admin_portal_router)
+# ──────────────────────────────────────────────────────────────────────────────
+# OS 8 ROUTERS DE PLATAFORMA FORAM REMOVIDOS DESTE ARQUIVO em 06/10/2026.
+#
+# Migraram com o backend para `repos/saas-gateway/api/main.py` — Opção A, fases 0
+# a 3. São eles:
+#
+#   portal_router        public_leads_router
+#   admin_crm_router     admin_mp_router
+#   crm_conteudo_router  kb_admin_router
+#   admin_messages_router        admin_portal_router
+#
+# # O corte no Kong já tinha acontecido antes desta remoção (fase 2), então estes
+# endpoints nunca chegaram aqui entre as duas etapas. A ordem era essa:
+# primeiro o roteamento, depois o código — o contrário derrubaria o painel sem
+# que nenhuma validação de rota adiantasse.
+#
+# O PRODUTO MANTÉM, e não por omissão:
+#
+#   * `POST /api/v1/admin/populate-database` e `GET /api/v1/admin/tasks/{task_id}`
+#     — ETL do SINAPI. Apontam para este serviço por rotas PRÓPRIAS do Kong
+#     (`admin-erp-populate`, `admin-erp-tasks`), porque `/api/v1/admin` é prefixo
+#     e o Kong resolve pelo prefixo mais longo. Cortar `/api/v1/admin` inteiro
+#     levaria junto.
+#   * `POST /api/v1/checkout` e `POST /webhooks/mercadopago` — produto (plano,
+#     compra). Continuam no `vector_store`, que não se moveu.
+#   * ETL mensal e embeddings — `schedule_monthly_etl`, `generate_embeddings_task`.
+#     Seguem aqui porque dependem de `vector_store` e do pipeline do SINAPI.
+#
+# As rotas de plataforma não sumiram do serviço: estão em `saas-gateway`, atrás do
+# Kong. Ver `stacks/api-gateway/kong/rollback/README.md` para reverter o corte.
+# ──────────────────────────────────────────────────────────────────────────────
 
 # ── Métricas Prometheus (consumido pelo Netdata go.d prometheus collector) ──
 if Instrumentator is not None:
