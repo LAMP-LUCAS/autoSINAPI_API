@@ -140,6 +140,30 @@ class TestPostSchemasOpenAPI:
         assert props["codigos"].get("type") == "array"
 
 
+def _sem_infra():
+    """True quando não há Postgres no host.
+
+    Os dois testes marcados com isto são funcionais: a rota valida o payload
+    (Pydantic) e só então fala com o banco. Sem infra a exceção de conexão
+    sobrescreve a resposta e o teste falha por motivo ambiental — ruído diário,
+    e é o ruído que faz um gate ser ignorado. Os demais testes da classe
+    validam Pydantic puro e rodam normalmente.
+    """
+    import socket
+
+    try:
+        socket.create_connection(("127.0.0.1", 5432), timeout=0.5).close()
+        return False
+    except OSError:
+        return True
+
+
+SEM_INFRA = pytest.mark.skipif(
+    _sem_infra(),
+    reason="sem Postgres no host (127.0.0.1:5432) — teste funcional exige infra",
+)
+
+
 class TestPostSchemasFunctional:
     """Smoke funcional: garante que os modelos Pydantic estão ativos e validando."""
 
@@ -159,6 +183,7 @@ class TestPostSchemasFunctional:
         )
         assert resp.status_code == 422
 
+    @SEM_INFRA
     def test_populate_database_accepts_valid_body(self):
         client = TestClient(app)
         resp = client.post(
@@ -178,6 +203,7 @@ class TestPostSchemasFunctional:
         )
         assert resp.status_code == 422
 
+    @SEM_INFRA
     def test_curva_abc_accepts_valid_body(self):
         client = TestClient(app)
         resp = client.post(

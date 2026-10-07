@@ -45,6 +45,12 @@ from .validation import EntradaInvalida, NaoResolvido, BR_UFS
 from .database import get_db
 from .tasks import populate_sinapi_task
 from .cache_utils import redis_client as cache_redis
+# `legal_service` NÃO migrou para o saas-gateway: é código do produto (LGPD,
+# TOS, Reembolso, SINAPI — docs do próprio AutoSINAPI). A fase 3 levou este
+# import junto com os 8 de router de plataforma, e a rota
+# `GET /api/v1/public/legal/{doc_name}` passou a levantar NameError em toda
+# chamada — 500 em produção até 07/10/2026, pegue por `test_legal`.
+from .legal_service import get_legal_document
 # ── Painel CMS/CRM (SPEC-006) — removido em 06/10/2026 ──────────────────────
 # Os 8 imports de router de plataforma saíram daqui junto com os `include_router`
 # correspondentes (ver o bloco que substituiu `app.include_router(portal_router)`).

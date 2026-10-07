@@ -102,36 +102,10 @@ class TestCascataDeSinais:
         assert _ctx(dias_sem_consumo_api=-3, dias_sem_consumo_portal=10).dias_sem_consumo == 10
 
 
-class TestNurtureStateRegistraOTemplateCerto:
-    """`nurture_state.template_id` precisa refletir o template **usado**.
-
-    O `ON CONFLICT` do `_reservar` atualiza `status`, `claimed_at` e
-    `attempts` — mas não `template_id`. Depois que o mapeamento slot→template
-    mudou (o `artigo` saiu de `66666666` para `f4444444`), as linhas antigas
-    continuaram afirmar que o artigo tinha sido enviado como "boas-vindas a
-    lead".
-
-    Não afeta o envio — a OS usa o template do `_envelope` — mas a tabela é o
-    histórico auditável do funil, e histórico que mente é pior que histórico
-    ausente. Este teste le o SQL de `_reservar` e exige que `template_id` seja
-    atualizado, para o ON CONFLICT não voltar a omitir a coluna.
-    """
-
-    def test_on_conflict_atualiza_o_template_id(self):
-        import inspect
-
-        from api import crm_conteudo
-
-        sql = inspect.getsource(crm_conteudo._reservar)
-        conflict = sql.split("ON CONFLICT", 1)[1]
-        set_clause = conflict.split("WHERE", 1)[0]
-
-        assert "template_id = EXCLUDED.template_id" in set_clause, (
-            "o ON CONFLICT do _reservar não atualiza `template_id`: um passo "
-            "reenviado depois de uma mudança de mapeamento fica com o "
-            "template antigo gravado. Sem efeito no envio, mas o histórico "
-            "deixa de ser auditável."
-        )
+# `TestNurtureStateRegistraOTemplateCerto` saiu daqui em 07/10/2026: ela lia o
+# fonte de `crm_conteudo._reservar`, que migrou para o saas-gateway na fase 3 —
+# ficando, enfileirava `ImportError: cannot import name 'crm_conteudo'`. Agora
+# está em saas-gateway/tests/test_crm_conteudo_on_conflict.py.
 
 
 class TestDegrausWinback:
