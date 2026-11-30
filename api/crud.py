@@ -9,6 +9,7 @@ from datetime import datetime, date
 # Importa a instância única de configurações
 from .config import settings
 from .cache_utils import cache_result
+from .search_normalize import normalizar_decimal_tokens
 
 def _get_date_range(data_referencia: str):
     """
@@ -334,7 +335,10 @@ def _search_where(
     Busca por código (ADR-007): termo numérico casa `codigo = :codigo`.
     """
     start_date, end_date = _get_date_range(data_referencia)
-    term, codigo = _normalize_search_q(q)
+    # S4: normalizar ANTES da tokenização — `2.5` e `2,5` viram o mesmo token
+    # e o AND encontra a descrição; sem isto o fallback OR traz milhares de
+    # itens e marca `relaxed=True`.
+    term, codigo = _normalize_search_q(normalizar_decimal_tokens(q))
     tokens = _tokenize_query(term)
     if not tokens:
         return {"items": [], "total": 0}
@@ -493,7 +497,8 @@ def search_suggest(db: Session, q: str, limit: int = 8) -> List[dict]:
 
     Ranking: `word_similarity` (prefixo) + `similarity` (tolerante a erros).
     Sem `pg_trgm` → fallback ILIKE simples. Sem contexto de preço (rápido)."""
-    term, _ = _normalize_search_q(q)
+    # S4: mesma grafia decimal do search principal (autocomplete coerente).
+    term, _ = _normalize_search_q(normalizar_decimal_tokens(q))
     trigram = _trigram_enabled(db) and len(term) >= 2
     ins, comp = settings.TABLE_INSUMOS, settings.TABLE_COMPOSICOES
 
@@ -551,7 +556,8 @@ def search_unified(
     se AND não encontrar itens, relaxa para OR (`relaxed=True`). Token único →
     caminho legado preservado (zero breaking change)."""
     start_date, end_date = _get_date_range(data_referencia)
-    term, codigo = _normalize_search_q(q)
+    # S4: antes da tokenização, por simetria com `_search_where`.
+    term, codigo = _normalize_search_q(normalizar_decimal_tokens(q))
     tokens = _tokenize_query(term)
     if not tokens:
         return {"items": [], "total": 0}
